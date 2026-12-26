@@ -16,7 +16,20 @@ bool do_system(const char *cmd)
  *   and return a boolean true if the system() call completed with success
  *   or false() if it returned a failure
 */
-
+    int status = system(cmd);
+    
+    if (-1 == status)
+    {
+	return false;
+    }
+    if (!WIFEXITED(status))
+    {
+	return false;
+    }		
+    if (0 != WEXITSTATUS(status))
+    {
+	return false;
+    }
     return true;
 }
 
@@ -40,15 +53,18 @@ bool do_exec(int count, ...)
     va_start(args, count);
     char * command[count+1];
     int i;
+
+
     for(i=0; i<count; i++)
     {
         command[i] = va_arg(args, char *);
+        printf("command[%d] = %s\n", i, command[i]);
     }
     command[count] = NULL;
     // this line is to avoid a compile warning before your implementation is complete
     // and may be removed
     command[count] = command[count];
-
+    va_end(args);
 /*
  * TODO:
  *   Execute a system command by calling fork, execv(),
@@ -58,10 +74,62 @@ bool do_exec(int count, ...)
  *   as second argument to the execv() command.
  *
 */
+    pid_t pid;
+    int status;
+    pid_t result;
 
-    va_end(args);
+    openlog("my_log", LOG_PID, LOG_USER);
+    
+    pid = fork();
 
-    return true;
+    if (pid < 0)
+    {
+     syslog(LOG_ERR, "fork failed: %m");
+     perror("fork failed.");
+     closelog();
+     return false;
+    }
+
+    if (pid == 0)
+    {  
+       execv(command[0], command);
+       _exit(EXIT_FAILURE);
+    }
+    else {
+	do {
+    	   result = waitpid(pid, &status, 0);
+	} while (result == -1 && errno == EINTR);
+
+	if (result == -1) {
+	   syslog(LOG_ERR, "Wait failed %m");
+           closelog();
+           return false;
+        }
+        
+        if (WIFEXITED(status))
+        {
+           int exit_code = WEXITSTATUS(status);
+           if (exit_code != 0)
+           {
+              syslog(LOG_WARNING, "Child %ld exited with non-zero status: %d", (long)pid, exit_code);
+              closelog();
+              return false;
+           } else {
+              syslog(LOG_INFO, "Child %ld compeleted with success.", (long)pid);
+              closelog();
+              return true;
+	   }
+        }
+        else if  (WIFSIGNALED(status))
+        {
+          syslog(LOG_ERR, "Child %ld killed by signal %d.", (long)pid, WTERMSIG(status));
+          closelog();
+          return false;
+	} 
+   }
+    
+    closelog();
+    return false;
 }
 
 /**
@@ -83,8 +151,6 @@ bool do_exec_redirect(const char *outputfile, int count, ...)
     // this line is to avoid a compile warning before your implementation is complete
     // and may be removed
     command[count] = command[count];
-
-
 /*
  * TODO
  *   Call execv, but first using https://stackoverflow.com/a/13784315/1446624 as a refernce,
@@ -92,8 +158,86 @@ bool do_exec_redirect(const char *outputfile, int count, ...)
  *   The rest of the behaviour is same as do_exec()
  *
 */
-
     va_end(args);
 
-    return true;
+    pid_t pid;
+    pid_t result;
+    int status;
+	
+    openlog("my_log", LOG_PID, LOG_USER);
+	
+    pid = fork();
+
+    if (pid < 0)
+    {
+     syslog(LOG_ERR, "fork failed: %m");
+     closelog();
+     return false;
+    }
+	
+    if (pid == 0)
+    {
+	   int fd = open(outputfile,
+                      O_WRONLY | O_CREAT | O_TRUNC,
+                      0644);
+
+        if (fd == -1)
+        {
+            syslog(LOG_ERR, "open failed: %m");
+            _exit(EXIT_FAILURE);
+        }
+
+        if (dup2(fd, STDOUT_FILENO) == -1)
+        {
+            syslog(LOG_ERR, "dup2 failed: %m");
+            close(fd);
+            _exit(EXIT_FAILURE);
+        }
+	
+	if (fd != STDOUT_FILENO)
+	{
+	    close(fd);
+	}
+	
+       execv(command[0], command);
+       perror("execv failed");
+       syslog(LOG_ERR, "execv failed for path %s: %m", command[0]);
+       closelog();
+       return false;
+       _exit(EXIT_FAILURE);
+    }
+    else {
+        do {
+           result = waitpid(pid, &status, 0);
+        } while (result == -1 && errno == EINTR);
+
+        if (result == -1) {
+           syslog(LOG_ERR, "Wait failed %m");
+           closelog();
+           return false;
+        }
+
+        if (WIFEXITED(status))
+        {
+		   int exit_code = WEXITSTATUS(status);
+           if (exit_code != 0)
+           {
+              syslog(LOG_WARNING, "Child %ld exited with non-zero status: %d", (long)pid, exit_code);
+              closelog();
+              return false;
+           } else {
+              syslog(LOG_INFO, "Child %ld compeleted with success.", (long)pid);
+              closelog();
+              return true;
+           }
+        }
+        else if (WIFSIGNALED(status))
+        {
+          syslog(LOG_ERR, "Child %ld killed by signal %d.", (long)pid, WTERMSIG(status));
+          closelog();
+          return false;
+        } 
+   }
+    closelog();
+    return false;
 }
