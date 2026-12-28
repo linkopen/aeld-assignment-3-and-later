@@ -125,7 +125,7 @@ cp finder-test.sh "${OUTDIR}/rootfs/home"
 cp Makefile "${OUTDIR}/rootfs/home"
 cp writer.c "${OUTDIR}/rootfs/home"
 cp writer.sh "${OUTDIR}/rootfs/home"
-cp start-qemu-app.sh "${OUTDIR}/rootfs/home/start-qemu-app.sh"
+
 
 
 # TODO: Chown the root directory
