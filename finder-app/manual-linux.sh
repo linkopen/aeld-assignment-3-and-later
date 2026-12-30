@@ -50,8 +50,6 @@ cp "${OUTDIR}/linux-stable/arch/arm64/boot/Image" ${OUTDIR}
 
 echo "Creating the staging directory for the root filesystem"
 
-cd "$OUTDIR"
-
 
 if [ -d "${OUTDIR}/rootfs" ]
 then
@@ -64,6 +62,7 @@ mkdir "${OUTDIR}/rootfs"
 cd "${OUTDIR}/rootfs"
 mkdir -p bin dev etc home lib lib64 proc sbin sys tmp usr var
 
+cd "${OUTDIR}"
 
 if [ ! -d "${OUTDIR}/busybox" ]
 then
@@ -91,15 +90,15 @@ ${CROSS_COMPILE}readelf -a ${OUTDIR}/rootfs/bin/busybox | grep "Shared library"
 
 SYSROOT=$(aarch64-none-linux-gnu-gcc -print-sysroot)
 
-mkdir -p /tmp/aeld/rootfs/lib
+mkdir -p ${OUTDIR}/rootfs/lib
 
 cp -a "$SYSROOT"/lib/ld-linux-aarch64.so.1 \
-      /tmp/aeld/rootfs/lib/
+      ${OUTDIR}/rootfs/lib/
 
 cp -a "$SYSROOT"/lib64/libm.so.6 \
       "$SYSROOT"/lib64/libresolv.so.2 \
       "$SYSROOT"/lib64/libc.so.6 \
-      /tmp/aeld/rootfs/lib64/
+      ${OUTDIR}/rootfs/lib64/
 
 
 cd ${OUTDIR}/rootfs
@@ -114,18 +113,16 @@ sudo mknod -m 600 "${OUTDIR}/rootfs/dev/console" c 5 1
 cd ${FINDER_APP_DIR}
 make clean
 make CROSS_COMPILE=aarch64-none-linux-gnu-
-cp writer "${OUTDIR}/rootfs/usr/bin"
-
+#cp writer "${OUTDIR}/rootfs/usr/bin"
+cp writer "${OUTDIR}/rootfs/home"
 
 # TODO: Copy the finder related scripts and executables to the /home directory
 # on the target rootfs
 cp -rL "./conf" "${OUTDIR}/rootfs/home"
 cp finder.sh "${OUTDIR}/rootfs/home"
+cp autorun-qemu.sh "${OUTDIR}/rootfs/home"
 cp finder-test.sh "${OUTDIR}/rootfs/home"
-cp Makefile "${OUTDIR}/rootfs/home"
-cp writer.c "${OUTDIR}/rootfs/home"
-cp writer.sh "${OUTDIR}/rootfs/home"
-
+sed -i 's|\.\./conf/assignment.txt|\./conf/assignment.txt|g' "${OUTDIR}/rootfs/home/finder-test.sh"
 
 
 # TODO: Chown the root directory
